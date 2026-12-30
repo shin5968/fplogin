@@ -44,6 +44,10 @@ Apple ID 로그인 (비밀번호 + 2FA, SMS 코드 지원)
   다른 계정의 credential은 SINF 단계에서 거부됐고, 정상 credential로 다시
   복호화한 결과는 바이트 단위로 동일했습니다. 자세한 내용은
   [`docs/ko/verification.md`](docs/ko/verification.md).
+- **미검증 — 설치/실행**: XCover 5 iOS 16.5 이식 기기에 복호화된 IPA를 실제로
+  **설치하고 실행하는 것은 검증하지 않았습니다**. 이 저장소의 검증 범위는
+  라이선스 취득, FairPlay enrollment, IPA 다운로드, 오프라인 복호화, 평문 해시
+  검증까지입니다.
 
 *검증에 사용한 특정 App Store ID, 앱 이름, bundle ID, 파일 크기, 페이지 수,
 계정 storefront, 계정 식별자는 의도적으로 포함하지 않았습니다.*

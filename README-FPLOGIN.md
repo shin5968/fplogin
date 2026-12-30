@@ -127,6 +127,11 @@ code, one per line. On a terminal the password prompt turns echo off.
 
 ## Not tested here
 
+**Not verified:** actual installation and launch of the decrypted IPA on the
+XCover 5 iOS 16.5 port have not been tested. Installation/launch in
+`fairplay-lab` is a synthetic mock against a generated fixture, not a real
+device.
+
 The `selftest` path (conversion/writing) is verified on Termux. All six live
 stages (sign-in, owned-app listing, free acquisition with automatic terms
 acceptance, download-triggered FairPlay enrollment, keyring save, download and

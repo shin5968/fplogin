@@ -80,6 +80,8 @@ App Store downloads.*
 - Apple server responses and policies may change.
 - `verify_plaintext.py` only verifies Mach-O binaries that contain a
   pre-encrypt hash table; older binaries need another verification method.
-- This repository's verification covers acquisition, enrollment, decryption,
-  and plaintext verification. Actual install/launch on the XCover 5 iOS 16.5
-  port is handled by the parent project.
+- **Not verified — actual installation and launch on the XCover 5 iOS 16.5
+  port.** This repository's verification covers only license acquisition,
+  FairPlay enrollment, IPA download, offline decryption, and plaintext hash
+  verification. The `install`/`launch` steps in `fairplay-lab` are mock checks
+  against a synthetic fixture, not real-device installation or launch.

@@ -73,5 +73,7 @@
 - Apple 서버 응답 형식/정책은 바뀔 수 있습니다.
 - `verify_plaintext.py`는 pre-encrypt 해시 테이블이 있는 Mach-O만 검증합니다.
   테이블이 없는 구형 바이너리는 별도 검증이 필요합니다.
-- 이 저장소의 검증 범위는 취득·enrollment·복호화·평문 검증까지이며, XCover 5
-  iOS 16.5 이식 환경에서의 실제 설치/실행은 상위 프로젝트의 몫입니다.
+- **미검증 — XCover 5 iOS 16.5 이식 환경에서의 실제 설치/실행.** 이 저장소의
+  검증 범위는 라이선스 취득, FairPlay enrollment, IPA 다운로드, 오프라인 복호화,
+  평문 해시 검증까지입니다. `fairplay-lab`의 `install`/`launch`는 합성 fixture를
+  대상으로 한 mock 체크이며 실제 기기 설치/실행이 아닙니다.

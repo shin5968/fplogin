@@ -146,6 +146,10 @@ matched (0 mismatches).
 
 ## 4. Relationship to the XCover 5 port
 
+**Not verified:** actual installation, launch, or execution of decrypted apps
+on the XCover 5 iOS 16.5 port. The integration paths below are the intended
+design, not tested behavior of this repository.
+
 This repository provides an **account-level FairPlay credential and a verified
 offline decryptor**. On the ported iOS 16.5 device, this connects to:
 

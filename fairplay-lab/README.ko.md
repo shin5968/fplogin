@@ -135,10 +135,11 @@ Appleseum keyring은 model key를 저장하며 `credential = model_key XOR 0x30`
   취득, 다운로드 트리거 `commerce/machine/authorize` keybag 발급, SIDB 추출,
   `verify_plaintext.py`로 검증된 실제 IPA 복호화.
 
-여기서 증명하지 않는 것(실제 기기 필요):
+**미검증** (실제 이식 기기 필요):
 
-- `libmis` 해시 허용 목록 / 커널 페이지 로더와 XCover 5 iOS 16.5 이식
-  환경에서의 실제 install/launch.
+- XCover 5 iOS 16.5 이식 환경에서 복호화된 앱의 실제 설치/실행 및 `libmis` 해시
+  허용 목록 / 커널 페이지 로더 경로. 이 랩의 `install`/`launch` 체크는 합성
+  fixture를 대상으로 한 mock이며 실제 기기 설치/실행이 아닙니다.
 
 ## XCover 5 이식과의 연결
 

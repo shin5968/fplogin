@@ -49,6 +49,10 @@ Apple ID sign-in (password + 2FA, SMS supported)
   0600). A credential from a different account was rejected at the SINF step;
   re-decryption with the correct credential was byte-for-byte deterministic.
   See [`docs/verification.md`](docs/verification.md).
+- **Not verified — installation/launch**: actual installation and launch of the
+  decrypted IPA on the XCover 5 iOS 16.5 port have **not** been verified. This
+  repository covers only license acquisition, FairPlay enrollment, IPA
+  download, offline decryption, and plaintext hash verification.
 
 *Specific App Store IDs, app names, bundle IDs, file sizes, page counts, account
 storefronts, and account identifiers from these tests are intentionally not

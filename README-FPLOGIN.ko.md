@@ -123,6 +123,10 @@ enrollment와 복호화가 성공했습니다. 기존 6단계가 그 앱을
 
 ## 여기서 테스트하지 않은 것
 
+**미검증:** XCover 5 iOS 16.5 이식 기기에 복호화된 IPA를 실제로 설치하고
+실행하는 것은 테스트하지 않았습니다. `fairplay-lab`의 install/launch는 합성
+fixture를 대상으로 한 mock이며 실제 기기 테스트가 아닙니다.
+
 `selftest` 경로(변환/작성)는 Termux에서 검증했습니다. 6개 라이브 단계 전체
 (로그인, 보유 앱 목록, 약관 자동 동의 포함 무료 앱 취득, 다운로드 트리거
 FairPlay enrollment, keyring 저장, 다운로드 및 복호화)는 2026-12-30 Termux에서

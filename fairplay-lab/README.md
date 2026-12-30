@@ -134,10 +134,12 @@ Proven with this lab plus the live fplogin flow:
   keybag issuance, SIDB extraction, and real IPA decryption verified by
   `verify_plaintext.py`.
 
-Not proven here (needs the phone):
+**Not verified** (needs the real ported phone):
 
-- `libmis` hash allowlist / kernel pager and actual install/launch on the
-  XCover 5 iOS 16.5 port.
+- Actual installation and launch of decrypted apps on the XCover 5 iOS 16.5
+  port, including the `libmis` hash allowlist / kernel pager path. The
+  `install`/`launch` checks in this lab are a mock over the synthetic fixture,
+  not real-device installation or launch.
 
 ## Mapping to the XCover 5 port
 
