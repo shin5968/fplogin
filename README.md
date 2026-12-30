@@ -7,6 +7,11 @@ regular Android **Termux** device — Apple ID sign-in, free-app license
 acquisition, FairPlay machine enrollment, encrypted IPA download, and offline
 FairPlay decryption — without a Mac, a jailbroken iPhone, or an SEP.
 
+The current binary (fplogin 1.3) also runs inside the XCover 5 iOS 16.5 guest:
+free-app acquisition (`get` / `--acquire`), in-process Go decryption (`decrypt`
+subcommand, `--install`) and the local `sapd` SAP/anisette/Store-AMD signer are
+documented in [`docs/xcover5-ios16-port.md`](docs/xcover5-ios16-port.md).
+
 The complete chain below was verified against live Apple servers from Termux:
 
 ```

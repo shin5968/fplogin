@@ -2,9 +2,17 @@
 
 **English** | [한국어](README-FPLOGIN.ko.md)
 
-Built on `appleseum` v1.3.3 `applekit`. Runs on Termux (Go binary), no Mac, no
-jailbroken iPhone, no SEP. It performs the real Apple login flow when you run
-`login`; `selftest` is offline.
+Built on `appleseum` v1.3.3 `applekit`. Runs on Termux (Go binary) or in the
+XCover 5 iOS 16.5 guest, no Mac, no jailbroken iPhone, no SEP. It performs the
+real Apple login flow when you run `login`; `selftest` is offline.
+
+Current version (fplogin 1.3) also includes the XCover 5 iOS 16.5 port:
+in-process Go FairPlay decryption and CodeDirectory verification (`decrypt`
+subcommand, `--install` via hakios-appinst), `fplogin sapd` (loopback SAP
+signer + software-ADI anisette and Store AMD provider for the stock App Store
+shim), `put`/`putb64` + `--password-file`/`--code-file` for consoles without
+an interactive stdin, and the iOS cross-build scripts (`build_ios.sh`,
+`patch_go_runtime.py`). See [`docs/xcover5-ios16-port.md`](docs/xcover5-ios16-port.md).
 
 Architecture, protocol and algorithm notes are in [`README.md`](README.md) and
 `docs/` ([`architecture.md`](docs/architecture.md),
@@ -20,19 +28,25 @@ Architecture, protocol and algorithm notes are in [`README.md`](README.md) and
 cd ~/fplogin
 
 ./fplogin version
-./fplogin selftest                       # offline: keyring + credential writer (9 checks)
+./fplogin selftest                       # offline: keyring + credential writer + FairPlay fixture (10 checks)
 ./fplogin login                          # real Apple ID login + 2FA + enrollment
 ./fplogin login --sms                    # request the 2FA code by SMS instead of trusted-device push
 ./fplogin login --ipa /path/to/App.ipa   # + test-decrypt that IPA with the new credentials
 ./fplogin login --sms --app 999000001   # download owned app (adam ID from step 2) and decrypt it
 ./fplogin get 999000001 --sms           # acquire a free app (price 0), enroll, download, decrypt
 ./fplogin login --sms --app 999000001 --acquire   # same as the line above
+./fplogin decrypt --ipa App.ipa --out DIR [--install]   # offline decrypt + verify (+ install)
+./fplogin sapd --listen 127.0.0.1:8099 --state FILE     # local SAP signer + anisette/Store AMD provider
+./fplogin put FILE VALUE        # write VALUE + newline to FILE (0600), for --password-file/--code-file
+./fplogin putb64 FILE BASE64    # write base64-decoded BASE64 + newline to FILE (0600)
 ```
 
-Options: `-sms`, `-email`, `-code` (2FA), `-state FILE` (persisted device identity,
-default `~/.local/share/fplogin/apple-device.json`), `-out DIR` (default
-`~/.local/share/fplogin/out`), `-skip-apps`, `-apps-limit N`, `-timeout 10m`,
-`-python`, `-decrypt-script`, `-app ADAM_ID`, `-acquire` (or `-get`).
+Options: `-sms`, `-email`, `-code` (2FA), `-password-file FILE`, `-code-file FILE`,
+`-state FILE` (persisted device identity, default
+`~/.local/share/fplogin/apple-device.json`; `/private/var/mobile/Library/fplogin/`
+inside the iOS guest), `-out DIR` (default `~/.local/share/fplogin/out`),
+`-skip-apps`, `-apps-limit N`, `-timeout 20m`, `-machine-name NAME`, `-app ADAM_ID`,
+`-acquire` (or `-get`), `-install`, `-appinst PATH`.
 
 ## Free-app acquisition (`get` / `--acquire`)
 
@@ -106,9 +120,13 @@ code, one per line. On a terminal the password prompt turns echo off.
    `credential = model_key XOR 0x30`, mode 0600), `out/enrollment.json`.
    Secrets are never printed.
 6. **Download / decrypt test IPA** — with `--app <adam id>` downloads that owned
-   (or just-acquired) app as `<out>/<id>.encrypted.ipa`, then (like `--ipa`) runs
-   `python3 fairplay-lab/fairplay.py decrypt ...` (from the repository root)
-   using every credential.
+   (or just-acquired) app as `<out>/<id>.encrypted.ipa`, then (like `--ipa`)
+   decrypts it **in-process in Go** (SINF work key, SUPF v3/v5, thin/FAT arm64,
+   AES-128-CBC per 4 KB page) and verifies every page against the CodeDirectory
+   pre-encryption hashes. With `--install` it also runs
+   `hakios-appinst install <decrypted.ipa>`. The offline subcommand
+   `fplogin decrypt --ipa App.ipa --out DIR [--install]` does the same without
+   signing in. `fairplay-lab/fairplay.py` remains as the Python reference.
 
 ## Common errors
 

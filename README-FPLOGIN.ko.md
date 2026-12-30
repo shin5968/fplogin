@@ -2,9 +2,17 @@
 
 [English](README-FPLOGIN.md) | **한국어**
 
-`appleseum` v1.3.3 `applekit` 기반. Termux(Go 바이너리)에서 실행하며 Mac,
-탈옥 iPhone, SEP가 필요 없습니다. `login`을 실행하면 실제 Apple 로그인
-플로우를 수행하고, `selftest`는 오프라인입니다.
+`appleseum` v1.3.3 `applekit` 기반. Termux(Go 바이너리) 또는 XCover 5 iOS 16.5
+게스트에서 실행하며 Mac, 탈옥 iPhone, SEP가 필요 없습니다. `login`을 실행하면
+실제 Apple 로그인 플로우를 수행하고, `selftest`는 오프라인입니다.
+
+현재 버전(fplogin 1.3)은 XCover 5 iOS 16.5 포트를 포함합니다: Go 인프로세스
+FairPlay 복호화와 CodeDirectory 검증(`decrypt` 서브커맨드, hakios-appinst
+`--install`), `fplogin sapd`(루프백 SAP 서명기 + stock App Store 셰임용
+software-ADI anisette/Store AMD 제공자), 비대화형 콘솔용
+`put`/`putb64` + `--password-file`/`--code-file`, iOS 크로스 빌드 스크립트
+(`build_ios.sh`, `patch_go_runtime.py`). 자세한 내용은
+[`docs/xcover5-ios16-port.md`](docs/xcover5-ios16-port.md).
 
 전체 구조·프로토콜·알고리즘 설명은 [`README.ko.md`](README.ko.md)와 `docs/ko/`
 ([`architecture.md`](docs/ko/architecture.md),
@@ -20,19 +28,25 @@
 cd ~/fplogin
 
 ./fplogin version
-./fplogin selftest                       # 오프라인: keyring + credential 작성 (9개 체크)
+./fplogin selftest                       # 오프라인: keyring + credential + FairPlay fixture (10개 체크)
 ./fplogin login                          # 실제 Apple ID 로그인 + 2FA + enrollment
 ./fplogin login --sms                    # 신뢰 기기 푸시 대신 SMS로 2FA 코드 요청
 ./fplogin login --ipa /path/to/App.ipa   # + 새 credential로 해당 IPA 테스트 복호화
 ./fplogin login --sms --app 999000001   # 보유 앱 다운로드(adam ID는 2단계에서 확인) 및 복호화
 ./fplogin get 999000001 --sms           # 무료 앱(가격 0) 취득, enrollment, 다운로드, 복호화
 ./fplogin login --sms --app 999000001 --acquire   # 위 줄과 동일
+./fplogin decrypt --ipa App.ipa --out DIR [--install]   # 오프라인 복호화 + 검증 (+ 설치)
+./fplogin sapd --listen 127.0.0.1:8099 --state FILE     # 로컬 SAP 서명기 + anisette/Store AMD 제공자
+./fplogin put FILE VALUE        # VALUE + 줄바꿈을 FILE에 기록 (0600), --password-file/--code-file용
+./fplogin putb64 FILE BASE64    # base64 디코딩한 값 + 줄바꿈을 FILE에 기록 (0600)
 ```
 
-옵션: `-sms`, `-email`, `-code`(2FA), `-state FILE`(저장되는 기기 ID,
-기본값 `~/.local/share/fplogin/apple-device.json`), `-out DIR`(기본값
-`~/.local/share/fplogin/out`), `-skip-apps`, `-apps-limit N`, `-timeout 10m`,
-`-python`, `-decrypt-script`, `-app ADAM_ID`, `-acquire`(또는 `-get`).
+옵션: `-sms`, `-email`, `-code`(2FA), `-password-file FILE`, `-code-file FILE`,
+`-state FILE`(저장되는 기기 ID, 기본값 `~/.local/share/fplogin/apple-device.json`;
+iOS 게스트에서는 `/private/var/mobile/Library/fplogin/`), `-out DIR`(기본값
+`~/.local/share/fplogin/out`), `-skip-apps`, `-apps-limit N`, `-timeout 20m`,
+`-machine-name NAME`, `-app ADAM_ID`, `-acquire`(또는 `-get`), `-install`,
+`-appinst PATH`.
 
 ## 무료 앱 취득 (`get` / `--acquire`)
 
@@ -103,8 +117,13 @@ enrollment와 복호화가 성공했습니다. 기존 6단계가 그 앱을
    `out/enrollment.json`. 비밀 값은 출력하지 않습니다.
 6. **테스트 IPA 다운로드/복호화** — `--app <adam id>`가 있으면 해당 보유(또는
    방금 취득한) 앱을 `<out>/<id>.encrypted.ipa`로 다운로드한 뒤 `--ipa`와
-   마찬가지로 모든 credential을 사용해 `python3 fairplay-lab/fairplay.py
-   decrypt ...`를 실행합니다(저장소 루트에서 실행).
+   마찬가지로 **Go 인프로세스**로 복호화합니다(SINF work key, SUPF v3/v5,
+   thin/FAT arm64, 4 KB 페이지 AES-128-CBC). 이어서 모든 페이지를
+   CodeDirectory 사전 암호화 해시와 검증합니다. `--install`을 주면
+   `hakios-appinst install <decrypted.ipa>`도 실행합니다. 로그인 없이 같은
+   작업을 하는 오프라인 서브커맨드
+   `fplogin decrypt --ipa App.ipa --out DIR [--install]`도 있습니다.
+   `fairplay-lab/fairplay.py`는 Python 참조 구현으로 남아 있습니다.
 
 ## 자주 보는 오류
 

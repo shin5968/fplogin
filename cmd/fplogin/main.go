@@ -1,12 +1,16 @@
-// Command fplogin signs in to an Apple ID from the terminal (password + 2FA),
-// tests the App Store session, runs FairPlay machine authorization, and saves
-// the account's FairPlay keyring and 16-byte credentials. Optionally it invokes
-// the Python offline decryptor on an IPA to test the whole chain.
+// Command fplogin signs in to an Apple ID from the terminal (password + 2FA,
+// trusted-device push or --sms), optionally acquires a free App Store app
+// (buyProduct, price 0), runs FairPlay machine authorization, saves the
+// account keyring and 16-byte credentials, downloads an owned App Store IPA,
+// decrypts it in-process, verifies Apple's pre-encryption page hashes, and can
+// install it with hakios-appinst. Also hosts the local SAP signer `sapd`.
+// No SEP, no Mac, no jailbroken iPhone.
 package main
 
 import (
 	"bufio"
 	"context"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -15,16 +19,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/hyperion-cs/appleseum/applekit"
-	"golang.org/x/sys/unix"
 )
 
-const toolVersion = "fplogin 1.1 (applekit from appleseum v1.3.3)"
+const toolVersion = "fplogin 1.3 (xcover5 iOS 16.5; applekit from appleseum v1.3.3)"
 
 var stdin = bufio.NewReader(os.Stdin)
 
@@ -53,13 +57,50 @@ func main() {
 	os.Exit(run(os.Args[1:]))
 }
 
+func baseDir() string {
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		return filepath.Join(home, ".local", "share", "fplogin")
+	}
+	if st, err := os.Stat("/private/var/mobile/Library"); err == nil && st.IsDir() {
+		return "/private/var/mobile/Library/fplogin"
+	}
+	return "fplogin-data"
+}
+
+func newLoginFlags() *flag.FlagSet {
+	base := baseDir()
+	fs := flag.NewFlagSet("login", flag.ContinueOnError)
+	fs.String("state", filepath.Join(base, "apple-device.json"), "persistent Apple device identity file")
+	fs.String("out", filepath.Join(base, "out"), "output directory for keyring.json, credentials/ and IPAs")
+	fs.String("email", "", "Apple ID email (prompted when omitted)")
+	fs.String("code", "", "6-digit 2FA code (prompted when required and omitted)")
+	fs.String("password-file", "", "read the Apple ID password from this file (first line) instead of stdin")
+	fs.String("code-file", "", "wait for the 6-digit 2FA code to appear in this file instead of stdin")
+	fs.Bool("sms", false, "request the 2FA code by SMS to a trusted phone number instead of trusted-device push")
+	fs.String("machine-name", "", "machine name for machine authorization (default generated)")
+	fs.Bool("skip-apps", false, "skip listing owned apps (store session test)")
+	fs.Int("apps-limit", 8, "how many owned apps to print")
+	fs.String("ipa", "", "optional encrypted IPA to test-decrypt after enrollment")
+	fs.Int64("app", 0, "download this owned App Store ID (adam ID), decrypt it, and optionally install it")
+	fs.Bool("acquire", false, "acquire the free app given by --app before FairPlay enrollment (App Store buyProduct, price 0)")
+	fs.Bool("get", false, "alias for --acquire")
+	fs.Bool("install", false, "after decrypting a downloaded app, run hakios-appinst install on it")
+	fs.String("appinst", "/redwood/bin/hakios-appinst", "path to hakios-appinst for --install")
+	fs.Duration("timeout", 20*time.Minute, "overall login/enrollment/download timeout")
+	return fs
+}
+
 func usage() {
 	fmt.Fprintf(os.Stderr, `%s
 
 Usage:
-  fplogin [login] [flags]        Apple ID login, 2FA, store test, FairPlay enrollment
+  fplogin [login] [flags]        Apple ID login, 2FA, store test, FairPlay enrollment, download/decrypt
   fplogin get <adamID> [flags]   acquire a free app (price 0), then enroll/download/decrypt
-  fplogin selftest               offline test of keyring/credential writing
+  fplogin selftest               offline test of keyring/credential writing + FairPlay fixture (10 checks)
+  fplogin decrypt --ipa PATH [--out DIR] [--decrypted PATH] [--install]   offline decrypt+verify+install
+  fplogin sapd [flags]           run the local App Store shim SAP signer (POST 127.0.0.1:8099/sign)
+  fplogin put PATH VALUE         write VALUE + newline to PATH (0600), for --password-file/--code-file
+  fplogin putb64 PATH B64        write base64-decoded B64 + newline to PATH (0600)
   fplogin version
 
 Shorthand:
@@ -72,32 +113,61 @@ Login flags:
 	fs.PrintDefaults()
 }
 
-func baseDir() string {
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
-		return "."
+func ask(prompt string) (string, error) {
+	fmt.Fprint(os.Stderr, prompt)
+	line, err := stdin.ReadString('\n')
+	if err != nil && line == "" {
+		return "", err
 	}
-	return filepath.Join(home, ".local", "share", "fplogin")
+	return strings.TrimSpace(line), nil
 }
 
-func newLoginFlags() *flag.FlagSet {
-	fs := flag.NewFlagSet("login", flag.ContinueOnError)
-	fs.String("state", filepath.Join(baseDir(), "apple-device.json"), "persistent Apple device identity file")
-	fs.String("out", filepath.Join(baseDir(), "out"), "output directory for keyring.json and credentials/")
-	fs.String("email", "", "Apple ID email (prompted when omitted)")
-	fs.String("code", "", "6-digit 2FA code (prompted when required and omitted)")
-	fs.Bool("sms", false, "request the 2FA code by SMS to a trusted phone number instead of trusted-device push")
-	fs.String("machine-name", "", "machine name for machine authorization (default generated)")
-	fs.Bool("skip-apps", false, "skip listing owned apps (store session test)")
-	fs.Int("apps-limit", 8, "how many owned apps to print")
-	fs.String("ipa", "", "optional encrypted IPA to test-decrypt after enrollment")
-	fs.Int64("app", 0, "download this owned App Store ID (adam ID) as an encrypted IPA, then test-decrypt it")
-	fs.Bool("acquire", false, "acquire the free app given by --app before FairPlay enrollment (App Store buyProduct, price 0)")
-	fs.Bool("get", false, "alias for --acquire")
-	fs.String("python", "python3", "Python interpreter for the offline decryptor")
-	fs.String("decrypt-script", "", "path to fairplay.py (default: search ~/fairplay-lab)")
-	fs.Duration("timeout", 10*time.Minute, "overall login/enrollment timeout")
-	return fs
+func step(index, total int, name string) {
+	fmt.Printf("\n[%d/%d] %s\n", index, total, name)
+}
+
+// waitCodeFile polls path until it holds a 6-digit code, for consoles without
+// an interactive stdin (the devsh USB console).
+func waitCodeFile(ctx context.Context, path string) (string, error) {
+	fmt.Printf("waiting for the 6-digit verification code in %s ...\n", path)
+	for {
+		if data, err := os.ReadFile(path); err == nil {
+			code := strings.TrimSpace(string(data))
+			if len(code) == 6 && strings.Trim(code, "0123456789") == "" {
+				os.Remove(path)
+				fmt.Printf("verification code read from %s\n", path)
+				return code, nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return "", fmt.Errorf("no verification code in %s before the timeout", path)
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+func explainLoginError(err error) string {
+	switch {
+	case errors.Is(err, applekit.ErrTwoFactorRequired):
+		return "two-factor verification code required"
+	case errors.Is(err, applekit.ErrPasswordRejected):
+		return "Apple rejected the password"
+	case errors.Is(err, applekit.ErrCredentialsRejected):
+		return "Apple rejected the Apple ID or password"
+	case errors.Is(err, applekit.ErrAccountLocked):
+		return "account locked"
+	case errors.Is(err, applekit.ErrVerificationCodeRejected):
+		return "verification code rejected"
+	case errors.Is(err, applekit.ErrVerificationCodeLimit):
+		return "verification code request limit reached"
+	case errors.Is(err, applekit.ErrVerificationCodeUnavailable):
+		return "verification code could not be requested"
+	case errors.Is(err, applekit.ErrVerificationExpired):
+		return "verification expired; run again"
+	default:
+		return err.Error()
+	}
 }
 
 func run(args []string) int {
@@ -130,6 +200,31 @@ func run(args []string) int {
 			return 0
 		case "login":
 			args = args[1:]
+		case "sapd":
+			return runSAPD(args[1:])
+		case "decrypt":
+			return runDecrypt(args[1:])
+		case "put", "putb64":
+			if len(args) != 3 {
+				fmt.Fprintf(os.Stderr, "usage: fplogin %s PATH VALUE\n", args[0])
+				return 2
+			}
+			value := []byte(args[2])
+			if args[0] == "putb64" {
+				decoded, err := base64.StdEncoding.DecodeString(args[2])
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "putb64: %v\n", err)
+					return 2
+				}
+				value = decoded
+			}
+			value = append(value, '\n')
+			if err := writeFile0600(args[1], value); err != nil {
+				fmt.Fprintf(os.Stderr, "%s: %v\n", args[0], err)
+				return 1
+			}
+			fmt.Printf("wrote %d bytes to %s\n", len(value), args[1])
+			return 0
 		}
 	}
 	fs := newLoginFlags()
@@ -142,74 +237,13 @@ func run(args []string) int {
 	return runLogin(fs)
 }
 
-func ask(prompt string) (string, error) {
-	fmt.Fprint(os.Stderr, prompt)
-	line, err := stdin.ReadString('\n')
-	if err != nil && line == "" {
-		return "", err
-	}
-	return strings.TrimSpace(line), nil
-}
-
-// askHidden turns terminal echo off; on a pipe it falls back to a plain line.
-func askHidden(prompt string) (string, error) {
-	fmt.Fprint(os.Stderr, prompt)
-	fd := int(os.Stdin.Fd())
-	old, err := unix.IoctlGetTermios(fd, unix.TCGETS)
-	if err == nil {
-		updated := *old
-		updated.Lflag &^= unix.ECHO
-		updated.Lflag |= unix.ICANON | unix.ISIG
-		updated.Iflag |= unix.ICRNL
-		if setErr := unix.IoctlSetTermios(fd, unix.TCSETS, &updated); setErr == nil {
-			line, readErr := stdin.ReadString('\n')
-			_ = unix.IoctlSetTermios(fd, unix.TCSETS, old)
-			fmt.Fprintln(os.Stderr)
-			if readErr != nil && line == "" {
-				return "", readErr
-			}
-			return strings.TrimSpace(line), nil
-		}
-	}
-	line, readErr := stdin.ReadString('\n')
-	if readErr != nil && line == "" {
-		return "", readErr
-	}
-	return strings.TrimSpace(line), nil
-}
-
-func step(index, total int, name string) {
-	fmt.Printf("\n[%d/%d] %s\n", index, total, name)
-}
-
-func explainLoginError(err error) string {
-	switch {
-	case errors.Is(err, applekit.ErrTwoFactorRequired):
-		return "two-factor verification code required"
-	case errors.Is(err, applekit.ErrPasswordRejected):
-		return "Apple rejected the password"
-	case errors.Is(err, applekit.ErrCredentialsRejected):
-		return "Apple rejected the Apple ID or password"
-	case errors.Is(err, applekit.ErrAccountLocked):
-		return "account locked"
-	case errors.Is(err, applekit.ErrVerificationCodeRejected):
-		return "verification code rejected"
-	case errors.Is(err, applekit.ErrVerificationCodeLimit):
-		return "verification code request limit reached"
-	case errors.Is(err, applekit.ErrVerificationCodeUnavailable):
-		return "verification code could not be requested"
-	case errors.Is(err, applekit.ErrVerificationExpired):
-		return "verification expired; run again"
-	default:
-		return err.Error()
-	}
-}
-
 func runLogin(fs *flag.FlagSet) int {
 	statePath := fs.Lookup("state").Value.String()
 	outDir := fs.Lookup("out").Value.String()
 	email := fs.Lookup("email").Value.String()
 	code := fs.Lookup("code").Value.String()
+	passwordFile := fs.Lookup("password-file").Value.String()
+	codeFile := fs.Lookup("code-file").Value.String()
 	useSMS := fs.Lookup("sms").Value.(flag.Getter).Get().(bool)
 	machineName := fs.Lookup("machine-name").Value.String()
 	skipApps := fs.Lookup("skip-apps").Value.(flag.Getter).Get().(bool)
@@ -217,8 +251,8 @@ func runLogin(fs *flag.FlagSet) int {
 	ipaPath := fs.Lookup("ipa").Value.String()
 	appID := fs.Lookup("app").Value.(flag.Getter).Get().(int64)
 	acquire := fs.Lookup("acquire").Value.(flag.Getter).Get().(bool) || fs.Lookup("get").Value.(flag.Getter).Get().(bool)
-	python := fs.Lookup("python").Value.String()
-	decryptScript := fs.Lookup("decrypt-script").Value.String()
+	doInstall := fs.Lookup("install").Value.(flag.Getter).Get().(bool)
+	appinstPath := fs.Lookup("appinst").Value.String()
 	timeout := fs.Lookup("timeout").Value.(flag.Getter).Get().(time.Duration)
 
 	if acquire && appID <= 0 {
@@ -228,6 +262,10 @@ func runLogin(fs *flag.FlagSet) int {
 	fmt.Printf("== %s ==\nstate: %s\nout:   %s\n", toolVersion, statePath, outDir)
 	if err := os.MkdirAll(filepath.Dir(statePath), 0o700); err != nil {
 		fmt.Fprintf(os.Stderr, "prepare state dir: %v\n", err)
+		return 1
+	}
+	if err := os.MkdirAll(outDir, 0o700); err != nil {
+		fmt.Fprintf(os.Stderr, "prepare out dir: %v\n", err)
 		return 1
 	}
 
@@ -244,7 +282,7 @@ func runLogin(fs *flag.FlagSet) int {
 	}
 
 	// ------------------------------------------------------------------ sign in
-	step(1, 6, "Apple ID sign-in")
+	step(1, 7, "Apple ID sign-in")
 	if strings.TrimSpace(email) == "" {
 		email, err = ask("Apple ID email: ")
 		if err != nil || !strings.Contains(email, "@") {
@@ -252,10 +290,24 @@ func runLogin(fs *flag.FlagSet) int {
 			return 1
 		}
 	}
-	password, err := askHidden("Apple ID password: ")
-	if err != nil || password == "" {
-		fmt.Fprintln(os.Stderr, "password is required")
-		return 1
+	var password string
+	if passwordFile != "" {
+		raw, readErr := os.ReadFile(passwordFile)
+		if readErr != nil {
+			fmt.Fprintf(os.Stderr, "read password file: %v\n", readErr)
+			return 1
+		}
+		password = strings.TrimRight(string(raw), "\r\n")
+		os.Remove(passwordFile)
+	} else {
+		password, err = ask("Apple ID password: ")
+		if err != nil || password == "" {
+			fmt.Fprintln(os.Stderr, "password is required")
+			return 1
+		}
+	}
+	if codeFile != "" {
+		os.Remove(codeFile) // a stale code from an earlier run must not be picked up
 	}
 	client, err := auth.SignIn(ctx, email, password, "")
 	if errors.Is(err, applekit.ErrTwoFactorRequired) {
@@ -263,14 +315,22 @@ func runLogin(fs *flag.FlagSet) int {
 			fmt.Println("PASS code request: Apple accepted the SMS request")
 		}
 		if strings.TrimSpace(code) == "" {
-			prompt := "6-digit verification code: "
-			if useSMS {
-				prompt = "6-digit SMS verification code: "
-			}
-			code, err = ask(prompt)
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "read verification code: %v\n", err)
-				return 1
+			if codeFile != "" {
+				code, err = waitCodeFile(ctx, codeFile)
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "read verification code: %v\n", err)
+					return 1
+				}
+			} else {
+				prompt := "6-digit verification code: "
+				if useSMS {
+					prompt = "6-digit SMS verification code: "
+				}
+				code, err = ask(prompt)
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "read verification code: %v\n", err)
+					return 1
+				}
 			}
 		}
 		client, err = auth.SignIn(ctx, email, password, strings.TrimSpace(code))
@@ -292,7 +352,7 @@ func runLogin(fs *flag.FlagSet) int {
 	failures := 0
 
 	// ------------------------------------------------------------------ store
-	step(2, 6, "Store session test")
+	step(2, 7, "Store session test")
 	if skipApps {
 		fmt.Println("SKIP owned-app listing (--skip-apps)")
 	} else {
@@ -319,7 +379,7 @@ func runLogin(fs *flag.FlagSet) int {
 	}
 
 	// ------------------------------------------------------------------ acquire
-	step(3, 6, "Acquire free app (App Store buyProduct, price 0)")
+	step(3, 7, "Acquire free app (App Store buyProduct, price 0)")
 	if !acquire {
 		fmt.Println("SKIP (pass --acquire/--get with --app, or use: fplogin get <adamID>)")
 	} else {
@@ -388,7 +448,7 @@ func runLogin(fs *flag.FlagSet) int {
 	}
 
 	// ------------------------------------------------------------------ FairPlay
-	step(4, 6, "FairPlay machine authorization (commerce/machine/authorize)")
+	step(4, 7, "FairPlay machine authorization (commerce/machine/authorize)")
 	keys, err := auth.FetchFairPlayKeys(ctx, client, machineName)
 	if errors.Is(err, applekit.ErrAccountDrmKeysAbsent) && appID > 0 && !downloadAttempted {
 		// A brand-new account can own a license yet still have no keybag.
@@ -402,7 +462,6 @@ func runLogin(fs *flag.FlagSet) int {
 			select {
 			case <-ctx.Done():
 				wait.Stop()
-				break
 			case <-wait.C:
 			}
 			if ctx.Err() != nil {
@@ -441,7 +500,7 @@ func runLogin(fs *flag.FlagSet) int {
 	fmt.Printf("PASS enrollment: dsid=%d user=%s keys=%d\n", keys.Dsid, userHex, len(keys.Keys))
 
 	// ------------------------------------------------------------------ save
-	step(5, 6, "Save FairPlay keyring and 16-byte credentials")
+	step(5, 7, "Save FairPlay keyring and 16-byte credentials")
 	enrollment, err := writeEnrollment(outDir, keys.Dsid, keys.User, keys.Keys)
 	if err != nil {
 		fmt.Printf("FAIL save: %v\n", err)
@@ -450,42 +509,62 @@ func runLogin(fs *flag.FlagSet) int {
 	fmt.Printf("PASS saved keyring: %s (0600)\n", enrollment.KeyringFile)
 	for _, id := range enrollment.KeyIDs {
 		key := strconv.FormatUint(uint64(id), 10)
-		path := enrollment.Credentials[key]
-		fmt.Printf("     key_id=%d credential=%s (16 bytes, 0600)\n", id, path)
+		fmt.Printf("     key_id=%d credential=%s (16 bytes, 0600)\n", id, enrollment.Credentials[key])
 	}
-	fmt.Printf("     model keys are NOT printed; credential = model_key XOR 0x30\n")
 
-	// ------------------------------------------------------------------ ipa
-	step(6, 6, "Download / decrypt test IPA")
+	// ------------------------------------------------------------------ download
+	step(6, 7, "Download owned App Store IPA")
 	downloadOwnedApp()
-	if encryptedIPA == "" {
-		if appID <= 0 {
-			fmt.Println("SKIP (no --ipa or --app). To test decryption of an App Store IPA you own:")
-			key := strconv.FormatUint(uint64(enrollment.KeyIDs[0]), 10)
-			fmt.Printf("  python3 fairplay.py decrypt App.ipa App.decrypted.ipa --credential %s\n", enrollment.Credentials[key])
-			fmt.Println("  or rerun with --app <adam id> to download an owned app and decrypt it automatically")
-			fmt.Println("  to acquire a free app first: fplogin get <adam id>")
-		}
-	} else {
-		if decryptScript == "" {
-			decryptScript = findDecryptScript()
-		}
-		if decryptScript == "" {
-			fmt.Println("FAIL: fairplay.py not found; pass --decrypt-script /path/to/fairplay.py")
+	if encryptedIPA == "" && appID <= 0 {
+		fmt.Println("SKIP (no --app or --ipa). To acquire a free app first: fplogin get <adam id>")
+	}
+
+	// ------------------------------------------------------------------ decrypt
+	step(7, 7, "FairPlay decrypt + verify" + map[bool]string{true: " + install", false: ""}[doInstall])
+	if encryptedIPA != "" {
+		credentials, credErr := loadCredentials(enrollment)
+		if credErr != nil {
+			fmt.Printf("FAIL load credentials: %v\n", credErr)
 			return 1
 		}
-		args := []string{decryptScript, "decrypt", encryptedIPA, decryptedIPA, "--force"}
-		for _, id := range enrollment.KeyIDs {
-			args = append(args, "--credential", enrollment.Credentials[strconv.FormatUint(uint64(id), 10)])
+		report, decryptErr := decryptIPAFile(encryptedIPA, decryptedIPA, credentials, true)
+		if decryptErr != nil {
+			fmt.Printf("FAIL decrypt: %v\n", decryptErr)
+			return 1
 		}
-		cmd := exec.CommandContext(ctx, python, args...)
-		cmd.Stdout = os.Stdout
-		cmd.Stderr = os.Stderr
-		if runErr := cmd.Run(); runErr != nil {
-			fmt.Printf("FAIL test-decrypt: %v\n", runErr)
+		fmt.Printf("PASS decrypt: binaries=%d pages=%d -> %s\n", report.Binaries, report.Pages, decryptedIPA)
+		verify, verifyErr := verifyPlaintextIPA(decryptedIPA)
+		if verifyErr != nil {
+			fmt.Printf("FAIL verify: %v\n", verifyErr)
 			failures++
 		} else {
-			fmt.Printf("PASS test-decrypt: %s\n", decryptedIPA)
+			fmt.Printf("PASS verify: binaries=%d/%d pages=%d mismatched=%d\n",
+				verify.VerifiedBinaries, verify.Binaries, verify.Pages, verify.MismatchedPages)
+			if verify.MismatchedPages != 0 {
+				fmt.Printf("FAIL verify: %d pages do not match Apple's pre-encryption hashes\n", verify.MismatchedPages)
+				failures++
+			} else if verify.VerifiedBinaries == 0 {
+				fmt.Println("WARN verify: no pre-encryption hash tables found")
+			}
+		}
+		if doInstall {
+			if st, statErr := os.Stat(appinstPath); statErr != nil {
+				fmt.Printf("FAIL install: %s not found: %v\n", appinstPath, statErr)
+				failures++
+			} else if st.IsDir() {
+				fmt.Printf("FAIL install: %s is a directory\n", appinstPath)
+				failures++
+			} else {
+				cmd := exec.CommandContext(ctx, appinstPath, "install", decryptedIPA)
+				cmd.Stdout = os.Stdout
+				cmd.Stderr = os.Stderr
+				if runErr := cmd.Run(); runErr != nil {
+					fmt.Printf("FAIL install: %v\n", runErr)
+					failures++
+				} else {
+					fmt.Println("PASS install: hakios-appinst install finished")
+				}
+			}
 		}
 	}
 
@@ -495,30 +574,6 @@ func runLogin(fs *flag.FlagSet) int {
 	}
 	fmt.Println("\nDONE all stages passed")
 	return 0
-}
-
-func findDecryptScript() string {
-	if value := os.Getenv("FAIRPLAY_LAB"); value != "" {
-		candidate := filepath.Join(value, "fairplay.py")
-		if fileExists(candidate) {
-			return candidate
-		}
-	}
-	candidates := []string{"fairplay-lab/fairplay.py", "fairplay.py"}
-	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		candidates = append([]string{filepath.Join(home, "fairplay-lab", "fairplay.py")}, candidates...)
-	}
-	for _, candidate := range candidates {
-		if fileExists(candidate) {
-			return candidate
-		}
-	}
-	return ""
-}
-
-func fileExists(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && !info.IsDir()
 }
 
 func writeFile0600(path string, data []byte) error {
@@ -558,8 +613,6 @@ func credentialFromModelKey(modelKey [16]byte) [16]byte {
 	return credential
 }
 
-// writeEnrollment saves keyring.json (Appleseum portable format) and one
-// 16-byte credential file per key id. It never returns secret bytes.
 func writeEnrollment(outDir string, dsid uint64, user uint32, keys []applekit.FairPlayKey) (savedEnrollment, error) {
 	if len(keys) == 0 {
 		return savedEnrollment{}, errors.New("no FairPlay keys returned")
@@ -613,6 +666,25 @@ func writeEnrollment(outDir string, dsid uint64, user uint32, keys []applekit.Fa
 	return saved, nil
 }
 
+func loadCredentials(enrollment savedEnrollment) ([][]byte, error) {
+	var credentials [][]byte
+	for _, id := range enrollment.KeyIDs {
+		path := enrollment.Credentials[strconv.FormatUint(uint64(id), 10)]
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		if len(data) != 16 {
+			return nil, fmt.Errorf("%s: credential must be 16 bytes, got %d", path, len(data))
+		}
+		credentials = append(credentials, data)
+	}
+	if len(credentials) == 0 {
+		return nil, errors.New("no credentials")
+	}
+	return credentials, nil
+}
+
 func runSelftest() int {
 	fmt.Printf("== %s selftest ==\n", toolVersion)
 	temp, err := os.MkdirTemp("", "fplogin-selftest-*")
@@ -655,7 +727,8 @@ func runSelftest() int {
 	ok = pass("credential for key 5 = model_key XOR 0x30", errB == nil && string(bytesB) == string(expectedB[:]), errB) && ok
 	ok = pass("credential length 16", len(bytesA) == 16 && len(bytesB) == 16, []int{len(bytesA), len(bytesB)}) && ok
 	info, statErr := os.Stat(enrollment.Credentials["7"])
-	ok = pass("credential mode 0600", statErr == nil && info.Mode().Perm() == 0o600, statErr) && ok
+	modeOK := statErr == nil && (runtime.GOOS == "windows" || info.Mode().Perm() == 0o600)
+	ok = pass("credential mode 0600", modeOK, statErr) && ok
 	raw, readErr := os.ReadFile(enrollment.KeyringFile)
 	var decoded keyringDoc
 	jsonErr := json.Unmarshal(raw, &decoded)
@@ -664,6 +737,7 @@ func runSelftest() int {
 	ok = pass("keyring label and selectors", decoded.Label == "fplogin" && decoded.User == "aabbccdd" && decoded.DSID == "1234567890", decoded) && ok
 	summary, summaryErr := os.ReadFile(filepath.Join(temp, "enrollment.json"))
 	ok = pass("enrollment summary written", summaryErr == nil && strings.Contains(string(summary), `"key_ids"`), summaryErr) && ok
+	ok = pass("fairplay selftest", fairplaySelftest(temp), nil) && ok
 	if !ok {
 		return 1
 	}

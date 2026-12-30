@@ -108,9 +108,11 @@ type Authenticator struct {
 	mu        sync.Mutex
 	options   AuthenticatorOptions
 	state     *installation
-	pending   *pendingLogin
-	amd       *adi.Amd
-	now       func() time.Time
+	pending    *pendingLogin
+	amd        *adi.Amd
+	amdNext    uint32
+	amdPending map[uint32]amdPendingExchange
+	now        func() time.Time
 	sleep     func(context.Context, time.Duration) error
 	newFlow   func(context.Context, *http.Client) (loginFlow, error)
 	transport http.RoundTripper

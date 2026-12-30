@@ -5,6 +5,11 @@
 Mac, 탈옥 iPhone, SEP(Secure Enclave) 없이 Android **Termux**에서 Apple ID
 로그인부터 FairPlay 복호화까지 수행하는 연구용 도구와 기술 문서입니다.
 
+현재 바이너리(fplogin 1.3)는 XCover 5 iOS 16.5 게스트에서도 실행됩니다:
+무료 앱 취득(`get` / `--acquire`), Go 인프로세스 복호화(`decrypt` 서브커맨드,
+`--install`), 로컬 `sapd` SAP/anisette/Store-AMD 서명기는
+[`docs/xcover5-ios16-port.md`](docs/xcover5-ios16-port.md)에 정리했습니다.
+
 실제 Apple 서버를 상대로 아래 전체 흐름을 검증했습니다.
 
 ```

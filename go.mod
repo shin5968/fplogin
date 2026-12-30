@@ -1,11 +1,8 @@
-module appleseum
+module github.com/shin5968/fplogin
 
 go 1.27
 
-require (
-	github.com/hyperion-cs/appleseum/applekit v0.0.0
-	golang.org/x/sys v0.49.0
-)
+require github.com/hyperion-cs/appleseum/applekit v0.0.0
 
 require (
 	github.com/andybalholm/brotli v1.2.8 // indirect
@@ -15,8 +12,8 @@ require (
 	github.com/refraction-networking/utls v1.8.3-0.20261006222701-ff1b50fbbe9a // indirect
 	golang.org/x/crypto v0.58.0 // indirect
 	golang.org/x/net v0.62.0 // indirect
+	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
-	golang.org/x/tools v0.52.0 // indirect
 	howett.net/plist v1.0.1 // indirect
 )
 
