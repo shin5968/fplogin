@@ -1,0 +1,55 @@
+# Local build output
+/fplogin
+*.exe
+*.test
+*.out
+
+# Python
+__pycache__/
+*.pyc
+
+# Secrets and account/runtime data (never commit)
+.env
+.env.*
+apple-device.json
+keyring.json
+enrollment.json
+*.key
+*.keyring
+*.credential
+*.p12
+*.pfx
+*.pem
+*.der
+*.mod
+credential_*.bin
+*.ipa
+*.ipsw
+*.har
+*.pcap
+*.pcapng
+*.keylog
+*.log
+*.db
+*.sqlite
+*.sqlite3
+
+# Runtime/state directories
+/out/
+/state/
+/lab-state/
+/fairplay-lab/lab-state/
+
+# Upstream appleseum protocol assets and test certificates/keys are required
+# for the build/tests and are not user secrets.
+!/applekit/**/assets/**
+!/applekit/**/testdata/**
+
+# OS/editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.idea/
+.vscode/

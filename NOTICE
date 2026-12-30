@@ -1,0 +1,23 @@
+fplogin
+=======
+
+This repository includes code derived from Appleseum
+(https://github.com/hyperion-cs/appleseum) version 1.3.3, specifically the
+"applekit" Go library, licensed under the Apache License, Version 2.0.
+
+Modifications and additions in this repository:
+  - free App Store license acquisition (buyProduct with a price-0 lookup guard)
+  - automatic App Store terms acceptance (terms/info + terms-check)
+  - download-triggered FairPlay keybag provisioning retry in the CLI
+  - fplogin CLI (login/get/selftest)
+  - fairplay-lab offline FairPlay decryptor and plaintext verifier
+
+The original Apache License 2.0 text is in LICENSE.
+
+fairplay-lab
+============
+
+fairplay-lab/fairplay.py implements the public FairPlay app-encryption page-key
+mixer constants documented by public research projects (fairplay-decrypt,
+iOSStore, ipadecrypt). No Apple binaries, IPA files, keys, or account data are
+included in this repository.

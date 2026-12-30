@@ -1,0 +1,191 @@
+[
+  {
+    "id": "Mac17,9",
+    "name": "MacBook Pro (14″, M5 Pro, 2026)",
+    "year": 2026,
+    "minOS": 26,
+    "maxOS": 27
+  },
+  {
+    "id": "Mac17,8",
+    "name": "MacBook Pro (16″, M5 Pro, 2026)",
+    "year": 2026,
+    "minOS": 26,
+    "maxOS": 27
+  },
+  {
+    "id": "Mac17,4",
+    "name": "MacBook Air (15″, M5, 2026)",
+    "year": 2026,
+    "minOS": 26,
+    "maxOS": 27
+  },
+  {
+    "id": "Mac17,3",
+    "name": "MacBook Air (13″, M5, 2026)",
+    "year": 2026,
+    "minOS": 26,
+    "maxOS": 27
+  },
+  {
+    "id": "Mac17,5",
+    "name": "MacBook Neo (13″, A18 Pro, 2026)",
+    "year": 2026,
+    "minOS": 26,
+    "maxOS": 27
+  },
+  {
+    "id": "Mac17,2",
+    "name": "MacBook Pro (14″, M5, 2025)",
+    "year": 2025,
+    "minOS": 26,
+    "maxOS": 27
+  },
+  {
+    "id": "Mac16,13",
+    "name": "MacBook Air (15″, M4, 2025)",
+    "year": 2025,
+    "minOS": 15,
+    "maxOS": 27
+  },
+  {
+    "id": "Mac16,12",
+    "name": "MacBook Air (13″, M4, 2025)",
+    "year": 2025,
+    "minOS": 15,
+    "maxOS": 27
+  },
+  {
+    "id": "Mac16,1",
+    "name": "MacBook Pro (14″, M4, 2024)",
+    "year": 2024,
+    "minOS": 15,
+    "maxOS": 27
+  },
+  {
+    "id": "Mac16,8",
+    "name": "MacBook Pro (14″, M4 Pro, 2024)",
+    "year": 2024,
+    "minOS": 15,
+    "maxOS": 27
+  },
+  {
+    "id": "Mac16,7",
+    "name": "MacBook Pro (16″, M4 Pro, 2024)",
+    "year": 2024,
+    "minOS": 15,
+    "maxOS": 27
+  },
+  {
+    "id": "Mac15,13",
+    "name": "MacBook Air (15″, M3, 2024)",
+    "year": 2024,
+    "minOS": 15,
+    "maxOS": 27
+  },
+  {
+    "id": "Mac15,12",
+    "name": "MacBook Air (13″, M3, 2024)",
+    "year": 2024,
+    "minOS": 15,
+    "maxOS": 27
+  },
+  {
+    "id": "Mac15,3",
+    "name": "MacBook Pro (14″, M3, 2023)",
+    "year": 2023,
+    "minOS": 15,
+    "maxOS": 27
+  },
+  {
+    "id": "Mac15,6",
+    "name": "MacBook Pro (14″, M3 Pro, 2023)",
+    "year": 2023,
+    "minOS": 15,
+    "maxOS": 27
+  },
+  {
+    "id": "Mac15,7",
+    "name": "MacBook Pro (16″, M3 Pro, 2023)",
+    "year": 2023,
+    "minOS": 15,
+    "maxOS": 27
+  },
+  {
+    "id": "Mac14,9",
+    "name": "MacBook Pro (14″, M2 Pro, 2023)",
+    "year": 2023,
+    "minOS": 15,
+    "maxOS": 27
+  },
+  {
+    "id": "Mac14,10",
+    "name": "MacBook Pro (16″, M2 Pro, 2023)",
+    "year": 2023,
+    "minOS": 15,
+    "maxOS": 27
+  },
+  {
+    "id": "Mac14,15",
+    "name": "MacBook Air (15″, M2, 2023)",
+    "year": 2023,
+    "minOS": 15,
+    "maxOS": 27
+  },
+  {
+    "id": "Mac14,7",
+    "name": "MacBook Pro (13″, M2, 2022)",
+    "year": 2022,
+    "minOS": 15,
+    "maxOS": 27
+  },
+  {
+    "id": "Mac14,2",
+    "name": "MacBook Air (M2, 2022)",
+    "year": 2022,
+    "minOS": 15,
+    "maxOS": 27
+  },
+  {
+    "id": "MacBookPro18,3",
+    "name": "MacBook Pro (14″, M1 Pro, 2021)",
+    "year": 2021,
+    "minOS": 15,
+    "maxOS": 27
+  },
+  {
+    "id": "MacBookPro18,1",
+    "name": "MacBook Pro (16″, M1 Pro, 2021)",
+    "year": 2021,
+    "minOS": 15,
+    "maxOS": 27
+  },
+  {
+    "id": "MacBookPro17,1",
+    "name": "MacBook Pro (13″, M1, 2020)",
+    "year": 2020,
+    "minOS": 15,
+    "maxOS": 27
+  },
+  {
+    "id": "MacBookPro16,2",
+    "name": "MacBook Pro (13″, 2020, Four Thunderbolt 3 ports)",
+    "year": 2020,
+    "minOS": 15,
+    "maxOS": 26
+  },
+  {
+    "id": "MacBookAir10,1",
+    "name": "MacBook Air (M1, 2020)",
+    "year": 2020,
+    "minOS": 15,
+    "maxOS": 27
+  },
+  {
+    "id": "MacBookPro16,1",
+    "name": "MacBook Pro (16″, 2019)",
+    "year": 2019,
+    "minOS": 15,
+    "maxOS": 26
+  }
+]
